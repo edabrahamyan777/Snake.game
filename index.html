@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>🐍 Змейка Deluxe</title>
+    <style>
+        body {
+            background: radial-gradient(circle at center, #002000, #000);
+            color: #0f0;
+            font-family: monospace;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        h1 {
+            text-shadow: 0 0 20px #0f0;
+        }
+
+        canvas {
+            background: #000;
+            border: 3px solid #0f0;
+            box-shadow: 0 0 25px #0f0;
+            display: none;
+        }
+
+        #menu,
+        #game-over {
+            text-align: center;
+        }
+
+        #menu button,
+        #menu select,
+        #restartBtn {
+            background: #000;
+            color: #0f0;
+            border: 2px solid #0f0;
+            font-size: 18px;
+            padding: 10px 25px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.2s;
+            margin: 8px;
+        }
+
+        button:hover,
+        select:hover {
+            background: #0f0;
+            color: #000;
+            box-shadow: 0 0 20px #0f0;
+        }
+
+        #score {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            font-size: 20px;
+            display: none;
+        }
+
+        #game-over {
+            display: none;
+            color: #f00;
+            font-size: 24px;
+            text-shadow: 0 0 10px red;
+        }
+
+        #controls {
+            display: none;
+            position: absolute;
+            bottom: 40px;
+            display: grid;
+            grid-template-areas:
+                ". up ."
+                "left down right";
+            gap: 10px;
+        }
+
+        .btn {
+            width: 60px;
+            height: 60px;
+            background: rgba(0, 255, 0, 0.2);
+            border: 2px solid #0f0;
+            border-radius: 10px;
+            color: #0f0;
+            font-size: 20px;
+        }
+
+        .btn:active {
+            background: #0f0;
+            color: #000;
+        }
+
+        #controls button:nth-child(1) {
+            grid-area: up;
+        }
+
+        #controls button:nth-child(2) {
+            grid-area: left;
+        }
+
+        #controls button:nth-child(3) {
+            grid-area: down;
+        }
+
+        #controls button:nth-child(4) {
+            grid-area: right;
+        }
+
+        @media (max-width: 600px) {
+            canvas {
+                width: 90vw;
+                height: 90vw;
+            }
+
+            #controls {
+                display: grid;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <h1>🐍 Змейка Deluxe</h1>
+
+    <div id="menu">
+        <label>Сложность:</label>
+        <select id="speed">
+            <option value="200">Легкая 🐢</option>
+            <option value="120" selected>Средняя 🐍</option>
+            <option value="70">Сложная ⚡</option>
+        </select>
+        <br />
+        <button id="startBtn">Играть</button>
+    </div>
+
+    <canvas id="game" width="400" height="400"></canvas>
+    <div id="score">Счёт: 0</div>
+
+    <div id="game-over">
+        <p>💀 Игра окончена!</p>
+        <p id="final-score"></p>
+        <button id="restartBtn">Играть снова</button>
+    </div>
+
+    <div id="controls">
+        <button class="btn">⬆️</button>
+        <button class="btn">⬅️</button>
+        <button class="btn">⬇️</button>
+        <button class="btn">➡️</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("game");
+        const ctx = canvas.getContext("2d");
+        const menu = document.getElementById("menu");
+        const scoreText = document.getElementById("score");
+        const gameOverScreen = document.getElementById("game-over");
+        const finalScore = document.getElementById("final-score");
+        const restartBtn = document.getElementById("restartBtn");
+        const startBtn = document.getElementById("startBtn");
+        const speedSelect = document.getElementById("speed");
+        const controls = document.getElementById("controls");
+        const buttons = document.querySelectorAll(".btn");
+
+        const box = 20;
+        let snake, food, direction, score, gameLoop, speed, bonus, bonusTimer;
+
+        const eatSound = new Audio("https://cdn.pixabay.com/audio/2022/03/15/audio_7e7e3e4b9b.mp3");
+        const overSound = new Audio("https://cdn.pixabay.com/audio/2022/03/15/audio_2b8b4a7022.mp3");
+        const bonusSound = new Audio("https://cdn.pixabay.com/audio/2022/03/15/audio_20f6da7a1a.mp3");
+
+        const foods = [
+            { color: "red", points: 1 },
+            { color: "yellow", points: 2 },
+            { color: "lime", points: 3 },
+            { color: "cyan", points: 4 },
+        ];
+
+        function initGame() {
+            snake = [{ x: 9 * box, y: 10 * box }];
+            direction = "RIGHT";
+            score = 0;
+            food = randomFood();
+            bonus = null;
+            scoreText.innerText = "Счёт: " + score;
+        }
+
+        function randomFood() {
+            const type = foods[Math.floor(Math.random() * foods.length)];
+            return {
+                x: Math.floor(Math.random() * 19 + 1) * box,
+                y: Math.floor(Math.random() * 19 + 1) * box,
+                color: type.color,
+                points: type.points,
+            };
+        }
+
+        function randomBonus() {
+            return {
+                x: Math.floor(Math.random() * 19 + 1) * box,
+                y: Math.floor(Math.random() * 19 + 1) * box,
+                type: Math.random() > 0.5 ? "speed" : "slow",
+            };
+        }
+
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "ArrowLeft" && direction !== "RIGHT") direction = "LEFT";
+            if (event.key === "ArrowUp" && direction !== "DOWN") direction = "UP";
+            if (event.key === "ArrowRight" && direction !== "LEFT") direction = "RIGHT";
+            if (event.key === "ArrowDown" && direction !== "UP") direction = "DOWN";
+        });
+
+        buttons.forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const symbol = btn.textContent;
+                if (symbol === "⬅️" && direction !== "RIGHT") direction = "LEFT";
+                if (symbol === "⬆️" && direction !== "DOWN") direction = "UP";
+                if (symbol === "➡️" && direction !== "LEFT") direction = "RIGHT";
+                if (symbol === "⬇️" && direction !== "UP") direction = "DOWN";
+            });
+        });
+
+        function drawGame() {
+            ctx.clearRect(0, 0, 400, 400);
+
+            ctx.fillStyle = food.color;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = food.color;
+            ctx.fillRect(food.x, food.y, box, box);
+
+            if (bonus) {
+                ctx.fillStyle = bonus.type === "speed" ? "orange" : "blue";
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = bonus.type === "speed" ? "orange" : "blue";
+                ctx.beginPath();
+                ctx.arc(bonus.x + 10, bonus.y + 10, 8, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            for (let i = 0; i < snake.length; i++) {
+                ctx.fillStyle = i === 0 ? "#0f0" : "#090";
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = "#0f0";
+                ctx.fillRect(snake[i].x, snake[i].y, box, box);
+            }
+
+            let snakeX = snake[0].x;
+            let snakeY = snake[0].y;
+
+            if (direction === "LEFT") snakeX -= box;
+            if (direction === "UP") snakeY -= box;
+            if (direction === "RIGHT") snakeX += box;
+            if (direction === "DOWN") snakeY += box;
+
+            if (snakeX === food.x && snakeY === food.y) {
+                score += food.points;
+                eatSound.play();
+                food = randomFood();
+                scoreText.innerText = "Счёт: " + score;
+
+                if (Math.random() < 0.3 && !bonus) {
+                    bonus = randomBonus();
+                    bonusTimer = setTimeout(() => (bonus = null), 5000);
+                }
+            } else {
+                snake.pop();
+            }
+
+            if (bonus && snakeX === bonus.x && snakeY === bonus.y) {
+                bonusSound.play();
+                if (bonus.type === "speed") {
+                    clearInterval(gameLoop);
+                    gameLoop = setInterval(drawGame, Math.max(40, speed - 40));
+                } else {
+                    clearInterval(gameLoop);
+                    gameLoop = setInterval(drawGame, speed + 60);
+                }
+                bonus = null;
+            }
+
+            let newHead = { x: snakeX, y: snakeY };
+
+            if (
+                snakeX < 0 ||
+                snakeY < 0 ||
+                snakeX >= 400 ||
+                snakeY >= 400 ||
+                collision(newHead, snake)
+            ) {
+                clearInterval(gameLoop);
+                overSound.play();
+                endGame();
+            }
+
+            snake.unshift(newHead);
+        }
+
+        function collision(head, array) {
+            return array.some((part) => head.x === part.x && head.y === part.y);
+        }
+
+        function startGame() {
+            menu.style.display = "none";
+            canvas.style.display = "block";
+            scoreText.style.display = "block";
+            gameOverScreen.style.display = "none";
+            controls.style.display = window.innerWidth < 600 ? "grid" : "none";
+
+            initGame();
+            speed = parseInt(speedSelect.value);
+            gameLoop = setInterval(drawGame, speed);
+        }
+
+        function endGame() {
+            canvas.style.display = "none";
+            scoreText.style.display = "none";
+            gameOverScreen.style.display = "block";
+            finalScore.innerText = "Твой счёт: " + score;
+            controls.style.display = "none";
+        }
+
+        startBtn.addEventListener("click", startGame);
+        restartBtn.addEventListener("click", startGame);
+    </script>
+</body>
+
+</html>
